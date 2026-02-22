@@ -1,0 +1,197 @@
+{
+  "value": [
+    {
+      "LogicalName": "student",
+      "SchemaName": "Student",
+      "DisplayName": { "LocalizedLabels": [ { "Label": "Student" } ] },
+      "PrimaryIdAttribute": "studentid",
+      "PrimaryNameAttribute": "fullname",
+      "Description": { "LocalizedLabels": [ { "Label": "Stores student information" } ] },
+      "CreatedOn": "2023-06-01T12:00:00Z",
+      "ModifiedOn": "2025-02-15T08:22:00Z",
+      "OwnershipType": "UserOwned",
+      "IsActivity": false,
+      "IsCustomEntity": true,
+      "ManyToOneRelationships": [
+        { "ReferencingEntity": "enrollment", "ReferencedEntity": "student" }
+      ],
+      "OneToManyRelationships": [
+        { "ReferencingEntity": "studentcourse", "ReferencedEntity": "student" },
+        { "ReferencingEntity": "studentattendance", "ReferencedEntity": "student" }
+      ],
+      "ManyToManyRelationships": [
+        { "IntersectEntityName": "studentclubs" }
+      ]
+    },
+    {
+      "LogicalName": "course",
+      "SchemaName": "Course",
+      "DisplayName": { "LocalizedLabels": [ { "Label": "Course" } ] },
+      "PrimaryIdAttribute": "courseid",
+      "PrimaryNameAttribute": "coursename",
+      "Description": { "LocalizedLabels": [ { "Label": "Defines academic courses offered" } ] },
+      "CreatedOn": "2022-11-10T09:15:00Z",
+      "ModifiedOn": "2024-12-03T11:00:00Z",
+      "OwnershipType": "OrganizationOwned",
+      "IsActivity": false,
+      "IsCustomEntity": true,
+      "ManyToOneRelationships": [
+        { "ReferencingEntity": "enrollment", "ReferencedEntity": "course" }
+      ],
+      "OneToManyRelationships": [
+        { "ReferencingEntity": "courseinstructor", "ReferencedEntity": "course" }
+      ],
+      "ManyToManyRelationships": [
+        { "IntersectEntityName": "courseprerequisites" }
+      ]
+    },
+    {
+      "LogicalName": "instructor",
+      "SchemaName": "Instructor",
+      "DisplayName": { "LocalizedLabels": [ { "Label": "Instructor" } ] },
+      "PrimaryIdAttribute": "instructorid",
+      "PrimaryNameAttribute": "fullname",
+      "Description": { "LocalizedLabels": [ { "Label": "Instructor or lecturer profile" } ] },
+      "CreatedOn": "2023-04-21T10:35:00Z",
+      "ModifiedOn": "2025-01-11T14:10:00Z",
+      "OwnershipType": "UserOwned",
+      "IsActivity": false,
+      "IsCustomEntity": true,
+      "ManyToOneRelationships": [
+        { "ReferencingEntity": "courseinstructor", "ReferencedEntity": "instructor" }
+      ],
+      "OneToManyRelationships": [
+        { "ReferencingEntity": "instructorevaluation", "ReferencedEntity": "instructor" }
+      ],
+      "ManyToManyRelationships": []
+    },
+    {
+      "LogicalName": "enrollment",
+      "SchemaName": "Enrollment",
+      "DisplayName": { "LocalizedLabels": [ { "Label": "Enrollment" } ] },
+      "PrimaryIdAttribute": "enrollmentid",
+      "PrimaryNameAttribute": "enrollmentname",
+      "Description": { "LocalizedLabels": [ { "Label": "Tracks student enrollments in courses" } ] },
+      "CreatedOn": "2024-01-12T07:00:00Z",
+      "ModifiedOn": "2025-03-02T09:30:00Z",
+      "OwnershipType": "OrganizationOwned",
+      "IsActivity": false,
+      "IsCustomEntity": true,
+      "ManyToOneRelationships": [
+        { "ReferencingEntity": "grade", "ReferencedEntity": "enrollment" }
+      ],
+      "OneToManyRelationships": [],
+      "ManyToManyRelationships": []
+    },
+    {
+      "LogicalName": "grade",
+      "SchemaName": "Grade",
+      "DisplayName": { "LocalizedLabels": [ { "Label": "Grade" } ] },
+      "PrimaryIdAttribute": "gradeid",
+      "PrimaryNameAttribute": "gradename",
+      "Description": { "LocalizedLabels": [ { "Label": "Stores student grades per course" } ] },
+      "CreatedOn": "2023-05-20T11:45:00Z",
+      "ModifiedOn": "2025-01-29T13:10:00Z",
+      "OwnershipType": "OrganizationOwned",
+      "IsActivity": false,
+      "IsCustomEntity": true,
+      "ManyToOneRelationships": [
+        { "ReferencingEntity": "student", "ReferencedEntity": "grade" }
+      ],
+      "OneToManyRelationships": [],
+      "ManyToManyRelationships": []
+    },
+    {
+      "LogicalName": "classroom",
+      "SchemaName": "Classroom",
+      "DisplayName": { "LocalizedLabels": [ { "Label": "Classroom" } ] },
+      "PrimaryIdAttribute": "classroomid",
+      "PrimaryNameAttribute": "roomnumber",
+      "Description": { "LocalizedLabels": [ { "Label": "Defines classroom or lab details" } ] },
+      "CreatedOn": "2023-02-28T10:00:00Z",
+      "ModifiedOn": "2025-03-12T09:50:00Z",
+      "OwnershipType": "OrganizationOwned",
+      "IsActivity": false,
+      "IsCustomEntity": true,
+      "ManyToOneRelationships": [
+        { "ReferencingEntity": "courseinstructor", "ReferencedEntity": "classroom" }
+      ],
+      "OneToManyRelationships": [],
+      "ManyToManyRelationships": []
+    },
+    {
+      "LogicalName": "attendance",
+      "SchemaName": "Attendance",
+      "DisplayName": { "LocalizedLabels": [ { "Label": "Attendance" } ] },
+      "PrimaryIdAttribute": "attendanceid",
+      "PrimaryNameAttribute": "attendancecode",
+      "Description": { "LocalizedLabels": [ { "Label": "Tracks student attendance per session" } ] },
+      "CreatedOn": "2024-06-05T09:00:00Z",
+      "ModifiedOn": "2025-02-22T07:20:00Z",
+      "OwnershipType": "UserOwned",
+      "IsActivity": false,
+      "IsCustomEntity": true,
+      "ManyToOneRelationships": [
+        { "ReferencingEntity": "studentattendance", "ReferencedEntity": "attendance" }
+      ],
+      "OneToManyRelationships": [],
+      "ManyToManyRelationships": []
+    },
+    {
+      "LogicalName": "department",
+      "SchemaName": "Department",
+      "DisplayName": { "LocalizedLabels": [ { "Label": "Department" } ] },
+      "PrimaryIdAttribute": "departmentid",
+      "PrimaryNameAttribute": "departmentname",
+      "Description": { "LocalizedLabels": [ { "Label": "Academic departments" } ] },
+      "CreatedOn": "2022-09-20T11:40:00Z",
+      "ModifiedOn": "2025-01-05T06:50:00Z",
+      "OwnershipType": "OrganizationOwned",
+      "IsActivity": false,
+      "IsCustomEntity": true,
+      "ManyToOneRelationships": [
+        { "ReferencingEntity": "instructor", "ReferencedEntity": "department" }
+      ],
+      "OneToManyRelationships": [],
+      "ManyToManyRelationships": []
+    },
+    {
+      "LogicalName": "club",
+      "SchemaName": "Club",
+      "DisplayName": { "LocalizedLabels": [ { "Label": "Club" } ] },
+      "PrimaryIdAttribute": "clubid",
+      "PrimaryNameAttribute": "clubname",
+      "Description": { "LocalizedLabels": [ { "Label": "Student clubs and organizations" } ] },
+      "CreatedOn": "2023-03-15T13:00:00Z",
+      "ModifiedOn": "2025-02-01T08:30:00Z",
+      "OwnershipType": "UserOwned",
+      "IsActivity": false,
+      "IsCustomEntity": true,
+      "ManyToOneRelationships": [],
+      "OneToManyRelationships": [],
+      "ManyToManyRelationships": [
+        { "IntersectEntityName": "studentclubs" }
+      ]
+    },
+    {
+      "LogicalName": "event",
+      "SchemaName": "Event",
+      "DisplayName": { "LocalizedLabels": [ { "Label": "Event" } ] },
+      "PrimaryIdAttribute": "eventid",
+      "PrimaryNameAttribute": "eventtitle",
+      "Description": { "LocalizedLabels": [ { "Label": "University or college events" } ] },
+      "CreatedOn": "2024-03-11T10:10:00Z",
+      "ModifiedOn": "2025-02-15T14:05:00Z",
+      "OwnershipType": "UserOwned",
+      "IsActivity": true,
+      "IsCustomEntity": true,
+      "ManyToOneRelationships": [
+        { "ReferencingEntity": "department", "ReferencedEntity": "event" }
+      ],
+      "OneToManyRelationships": [],
+      "ManyToManyRelationships": [
+        { "IntersectEntityName": "eventparticipants" }
+      ]
+    }
+  ]
+}

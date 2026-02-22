@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dataverse Schema → Mermaid ER Diagram</title>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f5f5f5;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .upload-box {
+      background: #fff;
+      border: 2px dashed #999;
+      border-radius: 10px;
+      padding: 40px;
+      text-align: center;
+      width: 420px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+      transition: border-color 0.2s, background-color 0.2s;
+      margin-bottom: 20px;
+    }
+    .upload-box.dragover {
+      border-color: #0078d7;
+      background-color: #e8f3ff;
+    }
+    .hidden {
+      display: none;
+    }
+    .output-container {
+      position: relative;
+      width: 90%;
+      max-width: 900px;
+      background: #1e1e1e;
+      color: #dcdcdc;
+      border-radius: 8px;
+      margin-top: 20px;
+      padding: 20px;
+      font-family: monospace;
+      overflow-y: auto;
+      max-height: 400px;
+    }
+    .copy-btn, .action-btn {
+      background-color: #3b82f6;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      padding: 6px 12px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    .copy-btn:hover, .action-btn:hover {
+      background-color: #2563eb;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+    }
+    .action-bar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      width: 90%;
+      max-width: 900px;
+      margin-top: 10px;
+    }
+    #diagramContainer {
+      margin-top: 10px;
+      width: 100%;
+      max-width: 900px;
+      background: #fff;
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: 0 0 8px rgba(0,0,0,0.1);
+      overflow: auto;
+    }
+    h2, h3 { text-align: center; }
+    .code-wrapper { display: flex; font-family: monospace; white-space: pre; }
+    .line-numbers {
+      text-align: right; padding-right: 12px;
+      user-select: none; border-right: 1px solid #555; color: #888;
+    }
+    .code-text { padding-left: 12px; flex-grow: 1; white-space: pre-wrap; word-wrap: break-word; }
+  </style>
+</head>
+<body>
+  <div class="upload-box" id="dropZone">
+    <h2>Upload Dataverse JSON Schema</h2>
+    <input type="file" id="fileInput" accept=".json" style="display:none;">
+    <p>Drag and drop your JSON file here<br>or click to browse</p>
+  </div>
+  <p style="font-size: 13px; color: #666; margin-top: 8px;">Sample files:
+    <a href="#" onclick="downloadSample('sample-10-entities-school.json'); return false;" style="color: #3b82f6; text-decoration: none;">10 entities (school)</a> &nbsp;|&nbsp;
+    <a href="#" onclick="downloadSample('sample-20-entities-hospital.json'); return false;" style="color: #3b82f6; text-decoration: none;">20 entities (hospital)</a> &nbsp;|&nbsp;
+    <a href="#" onclick="downloadSample('sample-50-entities-manufacturing.json'); return false;" style="color: #3b82f6; text-decoration: none;">50 entities (manufacturing)</a>
+  </p>
+
+  <!-- Output sections (hidden until upload) -->
+  <div id="outputs" class="hidden">
+
+    <h3>Parsed JSON Output</h3>
+    <div class="output-container">
+      <button class="copy-btn" onclick="copyToClipboard('jsonOutput', this)">Copy</button>
+      <div id="jsonOutput"></div>
+    </div>
+
+    <h3>Generated Mermaid ER Diagram Code (with line numbers)</h3>
+    <div class="output-container">
+      <button class="copy-btn" id="copyMermaidBtn">Copy</button>
+      <div id="diagramCode"></div>
+    </div>
+
+    <h3>Diagram Preview</h3>
+    <div class="action-bar">
+      <button class="action-btn" id="copyDiagram">Copy Diagram (PNG)</button>
+      <button class="action-btn" id="downloadSVG">Download SVG</button>
+    </div>
+    <div id="diagramContainer" class="mermaid"></div>
+
+  </div>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({ startOnLoad: false, theme: "neutral" });
+
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const outputs = document.getElementById("outputs");
+    const jsonOutput = document.getElementById("jsonOutput");
+    const diagramCode = document.getElementById("diagramCode");
+    const diagramContainer = document.getElementById("diagramContainer");
+    const copyDiagramBtn = document.getElementById("copyDiagram");
+    const downloadSvgBtn = document.getElementById("downloadSVG");
+    const copyMermaidBtn = document.getElementById("copyMermaidBtn");
+
+    let latestMermaidText = "";
+
+    dropZone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      const file = e.dataTransfer.files[0];
+      if (file) handleFile(file);
+    });
+
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const json = JSON.parse(e.target.result);
+          jsonOutput.textContent = JSON.stringify(json, null, 2);
+          const mermaidText = generateERDiagram(json);
+          latestMermaidText = mermaidText; // store raw text (no line numbers)
+          renderCodeWithLineNumbers(mermaidText);
+          renderMermaid(mermaidText);
+          outputs.classList.remove("hidden");
+        } catch (err) {
+          console.error("❌ JSON Parse Error:", err);
+          alert("Invalid JSON format.");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function generateERDiagram(data) {
+      if (!data.value || !Array.isArray(data.value)) {
+        return "erDiagram\n    EMPTY {\n        string no_entities_found\n    }";
+      }
+
+      const entities = new Set();
+      const relationships = [];
+
+      data.value.forEach((entity) => {
+        const entityName = sanitizeName(entity.SchemaName || entity.LogicalName);
+        entities.add(entityName);
+
+        const oneToMany = entity.OneToManyRelationships || [];
+        const manyToOne = entity.ManyToOneRelationships || [];
+        const manyToMany = entity.ManyToManyRelationships || [];
+
+        oneToMany.forEach((r) => {
+          const target = sanitizeName(r.ReferencingEntity);
+          if (target) entities.add(target);
+          relationships.push({ from: entityName, to: target, type: "one-to-many" });
+        });
+
+        manyToOne.forEach((r) => {
+          const source = sanitizeName(r.ReferencingEntity);
+          if (source) entities.add(source);
+          relationships.push({ from: source, to: entityName, type: "many-to-one" });
+        });
+
+        manyToMany.forEach((r) => {
+          const intersect = sanitizeName(r.IntersectEntityName);
+          if (intersect) entities.add(intersect);
+          relationships.push({ from: entityName, to: intersect, type: "many-to-many" });
+        });
+      });
+
+      let diagram = "erDiagram\n\n";
+      entities.forEach((e) => {
+        diagram += `    ${e} {\n`;
+        diagram += `        string id\n`;
+        diagram += `        string name\n`;
+        diagram += "    }\n\n";
+      });
+
+      relationships.forEach((rel) => {
+        const src = rel.from || "UNKNOWN";
+        const tgt = rel.to || "UNKNOWN";
+        const symbol = mapRelationshipType(rel.type);
+        const label = `"${rel.type}"`;
+        diagram += `    ${src} ${symbol} ${tgt} : ${label}\n`;
+      });
+
+      return diagram.replace(/\n{3,}/g, "\n\n");
+    }
+
+    function sanitizeName(name) {
+      if (!name) return null;
+      return name.replace(/[^a-zA-Z0-9_]/g, "_").toUpperCase();
+    }
+
+    function mapRelationshipType(type) {
+      switch (type) {
+        case "one-to-many": return "||--o{";
+        case "many-to-one": return "}o--||";
+        case "many-to-many": return "}o--o{";
+        default: return "--";
+      }
+    }
+
+    function renderCodeWithLineNumbers(text) {
+      const lines = text.split("\n");
+      const wrapper = document.createElement("div");
+      wrapper.classList.add("code-wrapper");
+
+      const numberCol = document.createElement("div");
+      numberCol.classList.add("line-numbers");
+      numberCol.innerHTML = lines.map((_, i) => i + 1).join("\n");
+
+      const codeCol = document.createElement("div");
+      codeCol.classList.add("code-text");
+      codeCol.textContent = text;
+
+      wrapper.appendChild(numberCol);
+      wrapper.appendChild(codeCol);
+
+      diagramCode.innerHTML = "";
+      diagramCode.appendChild(wrapper);
+    }
+
+    async function renderMermaid(text) {
+      try {
+        diagramContainer.innerHTML = text;
+        await mermaid.run({ nodes: [diagramContainer] });
+      } catch (err) {
+        diagramContainer.innerHTML = `<pre style="color:red;">Mermaid Render Error: ${err.message}</pre>`;
+      }
+    }
+
+    // Embedded sample data (avoids fetch restrictions on file:// protocol)
+    const SAMPLE_FILES = {
+      "sample-10-entities-school.json": {"value":[{"LogicalName":"student","SchemaName":"Student","DisplayName":{"LocalizedLabels":[{"Label":"Student"}]},"PrimaryIdAttribute":"studentid","PrimaryNameAttribute":"fullname","Description":{"LocalizedLabels":[{"Label":"Stores student information"}]},"CreatedOn":"2023-06-01T12:00:00Z","ModifiedOn":"2025-02-15T08:22:00Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"enrollment","ReferencedEntity":"student"}],"OneToManyRelationships":[{"ReferencingEntity":"studentcourse","ReferencedEntity":"student"},{"ReferencingEntity":"studentattendance","ReferencedEntity":"student"}],"ManyToManyRelationships":[{"IntersectEntityName":"studentclubs"}]},{"LogicalName":"course","SchemaName":"Course","DisplayName":{"LocalizedLabels":[{"Label":"Course"}]},"PrimaryIdAttribute":"courseid","PrimaryNameAttribute":"coursename","Description":{"LocalizedLabels":[{"Label":"Defines academic courses offered"}]},"CreatedOn":"2022-11-10T09:15:00Z","ModifiedOn":"2024-12-03T11:00:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"enrollment","ReferencedEntity":"course"}],"OneToManyRelationships":[{"ReferencingEntity":"courseinstructor","ReferencedEntity":"course"}],"ManyToManyRelationships":[{"IntersectEntityName":"courseprerequisites"}]},{"LogicalName":"instructor","SchemaName":"Instructor","DisplayName":{"LocalizedLabels":[{"Label":"Instructor"}]},"PrimaryIdAttribute":"instructorid","PrimaryNameAttribute":"fullname","Description":{"LocalizedLabels":[{"Label":"Instructor or lecturer profile"}]},"CreatedOn":"2023-04-21T10:35:00Z","ModifiedOn":"2025-01-11T14:10:00Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"courseinstructor","ReferencedEntity":"instructor"}],"OneToManyRelationships":[{"ReferencingEntity":"instructorevaluation","ReferencedEntity":"instructor"}],"ManyToManyRelationships":[]},{"LogicalName":"enrollment","SchemaName":"Enrollment","DisplayName":{"LocalizedLabels":[{"Label":"Enrollment"}]},"PrimaryIdAttribute":"enrollmentid","PrimaryNameAttribute":"enrollmentname","Description":{"LocalizedLabels":[{"Label":"Tracks student enrollments in courses"}]},"CreatedOn":"2024-01-12T07:00:00Z","ModifiedOn":"2025-03-02T09:30:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"grade","ReferencedEntity":"enrollment"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"grade","SchemaName":"Grade","DisplayName":{"LocalizedLabels":[{"Label":"Grade"}]},"PrimaryIdAttribute":"gradeid","PrimaryNameAttribute":"gradename","Description":{"LocalizedLabels":[{"Label":"Stores student grades per course"}]},"CreatedOn":"2023-05-20T11:45:00Z","ModifiedOn":"2025-01-29T13:10:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"student","ReferencedEntity":"grade"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"classroom","SchemaName":"Classroom","DisplayName":{"LocalizedLabels":[{"Label":"Classroom"}]},"PrimaryIdAttribute":"classroomid","PrimaryNameAttribute":"roomnumber","Description":{"LocalizedLabels":[{"Label":"Defines classroom or lab details"}]},"CreatedOn":"2023-02-28T10:00:00Z","ModifiedOn":"2025-03-12T09:50:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"courseinstructor","ReferencedEntity":"classroom"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"attendance","SchemaName":"Attendance","DisplayName":{"LocalizedLabels":[{"Label":"Attendance"}]},"PrimaryIdAttribute":"attendanceid","PrimaryNameAttribute":"attendancecode","Description":{"LocalizedLabels":[{"Label":"Tracks student attendance per session"}]},"CreatedOn":"2024-06-05T09:00:00Z","ModifiedOn":"2025-02-22T07:20:00Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"studentattendance","ReferencedEntity":"attendance"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"department","SchemaName":"Department","DisplayName":{"LocalizedLabels":[{"Label":"Department"}]},"PrimaryIdAttribute":"departmentid","PrimaryNameAttribute":"departmentname","Description":{"LocalizedLabels":[{"Label":"Academic departments"}]},"CreatedOn":"2022-09-20T11:40:00Z","ModifiedOn":"2025-01-05T06:50:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"instructor","ReferencedEntity":"department"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"club","SchemaName":"Club","DisplayName":{"LocalizedLabels":[{"Label":"Club"}]},"PrimaryIdAttribute":"clubid","PrimaryNameAttribute":"clubname","Description":{"LocalizedLabels":[{"Label":"Student clubs and organizations"}]},"CreatedOn":"2023-03-15T13:00:00Z","ModifiedOn":"2025-02-01T08:30:00Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"studentclubs"}]},{"LogicalName":"event","SchemaName":"Event","DisplayName":{"LocalizedLabels":[{"Label":"Event"}]},"PrimaryIdAttribute":"eventid","PrimaryNameAttribute":"eventtitle","Description":{"LocalizedLabels":[{"Label":"University or college events"}]},"CreatedOn":"2024-03-11T10:10:00Z","ModifiedOn":"2025-02-15T14:05:00Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"department","ReferencedEntity":"event"}],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"eventparticipants"}]}]},
+      "sample-20-entities-hospital.json": {"value":[{"LogicalName":"patient","SchemaName":"Patient","DisplayName":{"LocalizedLabels":[{"Label":"Patient"}]},"PrimaryIdAttribute":"patientid","PrimaryNameAttribute":"fullname","Description":{"LocalizedLabels":[{"Label":"Stores patient demographic and medical information"}]},"CreatedOn":"2023-06-01T12:00:00Z","ModifiedOn":"2025-02-15T08:22:00Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"appointment","ReferencedEntity":"patient"},{"ReferencingEntity":"medicalrecord","ReferencedEntity":"patient"}],"OneToManyRelationships":[{"ReferencingEntity":"patientbilling","ReferencedEntity":"patient"}],"ManyToManyRelationships":[{"IntersectEntityName":"patientinsurance"}]},{"LogicalName":"doctor","SchemaName":"Doctor","DisplayName":{"LocalizedLabels":[{"Label":"Doctor"}]},"PrimaryIdAttribute":"doctorid","PrimaryNameAttribute":"fullname","Description":{"LocalizedLabels":[{"Label":"Stores doctor and consultant details"}]},"CreatedOn":"2022-11-10T09:15:00Z","ModifiedOn":"2024-12-03T11:00:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"appointment","ReferencedEntity":"doctor"}],"OneToManyRelationships":[{"ReferencingEntity":"prescription","ReferencedEntity":"doctor"}],"ManyToManyRelationships":[{"IntersectEntityName":"doctorhospitaldepartment"}]},{"LogicalName":"appointment","SchemaName":"Appointment","DisplayName":{"LocalizedLabels":[{"Label":"Appointment"}]},"PrimaryIdAttribute":"appointmentid","PrimaryNameAttribute":"appointmentnumber","Description":{"LocalizedLabels":[{"Label":"Tracks patient appointments with doctors"}]},"CreatedOn":"2024-01-12T07:00:00Z","ModifiedOn":"2025-03-02T09:30:00Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"doctor","ReferencedEntity":"appointment"},{"ReferencingEntity":"patient","ReferencedEntity":"appointment"}],"OneToManyRelationships":[{"ReferencingEntity":"diagnosis","ReferencedEntity":"appointment"}],"ManyToManyRelationships":[]},{"LogicalName":"department","SchemaName":"Department","DisplayName":{"LocalizedLabels":[{"Label":"Department"}]},"PrimaryIdAttribute":"departmentid","PrimaryNameAttribute":"departmentname","Description":{"LocalizedLabels":[{"Label":"Hospital departments such as Cardiology, Oncology, Radiology, etc."}]},"CreatedOn":"2022-09-20T11:40:00Z","ModifiedOn":"2025-01-05T06:50:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"doctor","ReferencedEntity":"department"}],"OneToManyRelationships":[{"ReferencingEntity":"room","ReferencedEntity":"department"}],"ManyToManyRelationships":[]},{"LogicalName":"diagnosis","SchemaName":"Diagnosis","DisplayName":{"LocalizedLabels":[{"Label":"Diagnosis"}]},"PrimaryIdAttribute":"diagnosisid","PrimaryNameAttribute":"diagnosisname","Description":{"LocalizedLabels":[{"Label":"Stores patient diagnosis records per appointment"}]},"CreatedOn":"2023-05-20T11:45:00Z","ModifiedOn":"2025-01-29T13:10:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"appointment","ReferencedEntity":"diagnosis"}],"OneToManyRelationships":[{"ReferencingEntity":"prescription","ReferencedEntity":"diagnosis"}],"ManyToManyRelationships":[]},{"LogicalName":"prescription","SchemaName":"Prescription","DisplayName":{"LocalizedLabels":[{"Label":"Prescription"}]},"PrimaryIdAttribute":"prescriptionid","PrimaryNameAttribute":"prescriptionnumber","Description":{"LocalizedLabels":[{"Label":"Prescribed medicines and treatments"}]},"CreatedOn":"2023-07-15T10:30:00Z","ModifiedOn":"2025-02-10T09:00:00Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"doctor","ReferencedEntity":"prescription"}],"OneToManyRelationships":[{"ReferencingEntity":"pharmacyorder","ReferencedEntity":"prescription"}],"ManyToManyRelationships":[]},{"LogicalName":"room","SchemaName":"Room","DisplayName":{"LocalizedLabels":[{"Label":"Room"}]},"PrimaryIdAttribute":"roomid","PrimaryNameAttribute":"roomnumber","Description":{"LocalizedLabels":[{"Label":"Defines hospital room details and availability"}]},"CreatedOn":"2023-02-28T10:00:00Z","ModifiedOn":"2025-03-12T09:50:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"admission","ReferencedEntity":"room"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"admission","SchemaName":"Admission","DisplayName":{"LocalizedLabels":[{"Label":"Admission"}]},"PrimaryIdAttribute":"admissionid","PrimaryNameAttribute":"admissionnumber","Description":{"LocalizedLabels":[{"Label":"Tracks patient admissions to wards or rooms"}]},"CreatedOn":"2024-06-05T09:00:00Z","ModifiedOn":"2025-02-22T07:20:00Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"patient","ReferencedEntity":"admission"},{"ReferencingEntity":"room","ReferencedEntity":"admission"}],"OneToManyRelationships":[{"ReferencingEntity":"discharge","ReferencedEntity":"admission"}],"ManyToManyRelationships":[]},{"LogicalName":"discharge","SchemaName":"Discharge","DisplayName":{"LocalizedLabels":[{"Label":"Discharge"}]},"PrimaryIdAttribute":"dischargeid","PrimaryNameAttribute":"dischargenumber","Description":{"LocalizedLabels":[{"Label":"Captures patient discharge details"}]},"CreatedOn":"2023-12-11T10:10:00Z","ModifiedOn":"2025-02-15T14:05:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"admission","ReferencedEntity":"discharge"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"labtest","SchemaName":"LabTest","DisplayName":{"LocalizedLabels":[{"Label":"Lab Test"}]},"PrimaryIdAttribute":"labtestid","PrimaryNameAttribute":"testname","Description":{"LocalizedLabels":[{"Label":"Laboratory tests performed for patients"}]},"CreatedOn":"2023-08-22T09:00:00Z","ModifiedOn":"2025-03-01T11:45:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"patient","ReferencedEntity":"labtest"}],"OneToManyRelationships":[{"ReferencingEntity":"labresult","ReferencedEntity":"labtest"}],"ManyToManyRelationships":[]},{"LogicalName":"labresult","SchemaName":"LabResult","DisplayName":{"LocalizedLabels":[{"Label":"Lab Result"}]},"PrimaryIdAttribute":"labresultid","PrimaryNameAttribute":"resultcode","Description":{"LocalizedLabels":[{"Label":"Stores lab results for patient tests"}]},"CreatedOn":"2024-03-11T10:10:00Z","ModifiedOn":"2025-02-15T14:05:00Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"labtest","ReferencedEntity":"labresult"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"pharmacyorder","SchemaName":"PharmacyOrder","DisplayName":{"LocalizedLabels":[{"Label":"Pharmacy Order"}]},"PrimaryIdAttribute":"orderid","PrimaryNameAttribute":"ordernumber","Description":{"LocalizedLabels":[{"Label":"Tracks medicine orders based on prescriptions"}]},"CreatedOn":"2024-04-22T11:00:00Z","ModifiedOn":"2025-02-20T09:30:00Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"prescription","ReferencedEntity":"pharmacyorder"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"billing","SchemaName":"Billing","DisplayName":{"LocalizedLabels":[{"Label":"Billing"}]},"PrimaryIdAttribute":"billingid","PrimaryNameAttribute":"billnumber","Description":{"LocalizedLabels":[{"Label":"Patient billing and invoice information"}]},"CreatedOn":"2024-05-10T10:00:00Z","ModifiedOn":"2025-03-01T09:00:00Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"patient","ReferencedEntity":"billing"}],"OneToManyRelationships":[{"ReferencingEntity":"payment","ReferencedEntity":"billing"}],"ManyToManyRelationships":[]},{"LogicalName":"payment","SchemaName":"Payment","DisplayName":{"LocalizedLabels":[{"Label":"Payment"}]},"PrimaryIdAttribute":"paymentid","PrimaryNameAttribute":"paymentreference","Description":{"LocalizedLabels":[{"Label":"Tracks payments made towards hospital bills"}]},"CreatedOn":"2024-05-12T09:00:00Z","ModifiedOn":"2025-02-20T08:30:00Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"billing","ReferencedEntity":"payment"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"insurance","SchemaName":"Insurance","DisplayName":{"LocalizedLabels":[{"Label":"Insurance"}]},"PrimaryIdAttribute":"insuranceid","PrimaryNameAttribute":"insurancename","Description":{"LocalizedLabels":[{"Label":"Insurance companies and coverage details"}]},"CreatedOn":"2023-01-15T08:00:00Z","ModifiedOn":"2025-02-05T10:20:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"patientinsurance"}]},{"LogicalName":"staff","SchemaName":"Staff","DisplayName":{"LocalizedLabels":[{"Label":"Staff"}]},"PrimaryIdAttribute":"staffid","PrimaryNameAttribute":"fullname","Description":{"LocalizedLabels":[{"Label":"Administrative and support staff"}]},"CreatedOn":"2023-04-18T10:00:00Z","ModifiedOn":"2025-01-25T12:10:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"department","ReferencedEntity":"staff"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"inventory","SchemaName":"Inventory","DisplayName":{"LocalizedLabels":[{"Label":"Inventory"}]},"PrimaryIdAttribute":"inventoryid","PrimaryNameAttribute":"itemname","Description":{"LocalizedLabels":[{"Label":"Hospital equipment and supply inventory"}]},"CreatedOn":"2024-06-01T08:00:00Z","ModifiedOn":"2025-02-10T11:10:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"supplier","SchemaName":"Supplier","DisplayName":{"LocalizedLabels":[{"Label":"Supplier"}]},"PrimaryIdAttribute":"supplierid","PrimaryNameAttribute":"suppliername","Description":{"LocalizedLabels":[{"Label":"Suppliers of medical equipment and consumables"}]},"CreatedOn":"2023-10-01T11:00:00Z","ModifiedOn":"2025-02-25T09:00:00Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[{"ReferencingEntity":"inventory","ReferencedEntity":"supplier"}],"ManyToManyRelationships":[]},{"LogicalName":"ambulance","SchemaName":"Ambulance","DisplayName":{"LocalizedLabels":[{"Label":"Ambulance"}]},"PrimaryIdAttribute":"ambulanceid","PrimaryNameAttribute":"vehiclenumber","Description":{"LocalizedLabels":[{"Label":"Ambulance and emergency transport details"}]},"CreatedOn":"2024-08-01T09:00:00Z","ModifiedOn":"2025-03-01T08:30:00Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[]}]},
+      "sample-50-entities-manufacturing.json": {"value":[{"LogicalName":"product","SchemaName":"Product","DisplayName":{"LocalizedLabels":[{"Label":"Product"}]},"PrimaryIdAttribute":"productid","PrimaryNameAttribute":"productname","Description":{"LocalizedLabels":[{"Label":"Product entity representing manufacturing domain data"}]},"CreatedOn":"2023-09-01T20:11:45Z","ModifiedOn":"2025-02-04T17:54:35Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"procurement","ReferencedEntity":"product"}],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"productinvoice"}]},{"LogicalName":"supplier","SchemaName":"Supplier","DisplayName":{"LocalizedLabels":[{"Label":"Supplier"}]},"PrimaryIdAttribute":"supplierid","PrimaryNameAttribute":"suppliername","Description":{"LocalizedLabels":[{"Label":"Supplier entity representing manufacturing domain data"}]},"CreatedOn":"2024-09-01T14:16:13Z","ModifiedOn":"2025-09-04T04:15:29Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"inventory","SchemaName":"Inventory","DisplayName":{"LocalizedLabels":[{"Label":"Inventory"}]},"PrimaryIdAttribute":"inventoryid","PrimaryNameAttribute":"inventoryname","Description":{"LocalizedLabels":[{"Label":"Inventory entity representing manufacturing domain data"}]},"CreatedOn":"2023-06-24T20:22:57Z","ModifiedOn":"2025-09-05T17:40:23Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"department","ReferencedEntity":"inventory"}],"OneToManyRelationships":[{"ReferencingEntity":"inventory","ReferencedEntity":"plant"}],"ManyToManyRelationships":[]},{"LogicalName":"warehouse","SchemaName":"Warehouse","DisplayName":{"LocalizedLabels":[{"Label":"Warehouse"}]},"PrimaryIdAttribute":"warehouseid","PrimaryNameAttribute":"warehousename","Description":{"LocalizedLabels":[{"Label":"Warehouse entity representing manufacturing domain data"}]},"CreatedOn":"2023-06-27T00:17:59Z","ModifiedOn":"2024-07-04T13:16:09Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[{"ReferencingEntity":"warehouse","ReferencedEntity":"calibration"}],"ManyToManyRelationships":[]},{"LogicalName":"productionorder","SchemaName":"ProductionOrder","DisplayName":{"LocalizedLabels":[{"Label":"ProductionOrder"}]},"PrimaryIdAttribute":"productionorderid","PrimaryNameAttribute":"productionordername","Description":{"LocalizedLabels":[{"Label":"ProductionOrder entity representing manufacturing domain data"}]},"CreatedOn":"2024-07-03T12:15:13Z","ModifiedOn":"2022-11-30T00:20:37Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"audit","ReferencedEntity":"productionorder"}],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"productionorderenergyusage"}]},{"LogicalName":"workorder","SchemaName":"WorkOrder","DisplayName":{"LocalizedLabels":[{"Label":"WorkOrder"}]},"PrimaryIdAttribute":"workorderid","PrimaryNameAttribute":"workordername","Description":{"LocalizedLabels":[{"Label":"WorkOrder entity representing manufacturing domain data"}]},"CreatedOn":"2025-02-19T05:55:20Z","ModifiedOn":"2022-02-19T08:34:23Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"productionorder","ReferencedEntity":"workorder"}],"OneToManyRelationships":[{"ReferencingEntity":"workorder","ReferencedEntity":"qualitycheck"}],"ManyToManyRelationships":[{"IntersectEntityName":"workordermaintenance"}]},{"LogicalName":"machine","SchemaName":"Machine","DisplayName":{"LocalizedLabels":[{"Label":"Machine"}]},"PrimaryIdAttribute":"machineid","PrimaryNameAttribute":"machinename","Description":{"LocalizedLabels":[{"Label":"Machine entity representing manufacturing domain data"}]},"CreatedOn":"2024-03-15T06:21:23Z","ModifiedOn":"2022-09-26T16:50:36Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"assembly","ReferencedEntity":"machine"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"maintenance","SchemaName":"Maintenance","DisplayName":{"LocalizedLabels":[{"Label":"Maintenance"}]},"PrimaryIdAttribute":"maintenanceid","PrimaryNameAttribute":"maintenancename","Description":{"LocalizedLabels":[{"Label":"Maintenance entity representing manufacturing domain data"}]},"CreatedOn":"2022-03-21T12:09:28Z","ModifiedOn":"2024-04-15T00:40:28Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"contract","ReferencedEntity":"maintenance"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"employee","SchemaName":"Employee","DisplayName":{"LocalizedLabels":[{"Label":"Employee"}]},"PrimaryIdAttribute":"employeeid","PrimaryNameAttribute":"employeename","Description":{"LocalizedLabels":[{"Label":"Employee entity representing manufacturing domain data"}]},"CreatedOn":"2022-02-26T21:12:53Z","ModifiedOn":"2023-03-20T15:12:29Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"waste","ReferencedEntity":"employee"}],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"employeesupplierrating"}]},{"LogicalName":"shift","SchemaName":"Shift","DisplayName":{"LocalizedLabels":[{"Label":"Shift"}]},"PrimaryIdAttribute":"shiftid","PrimaryNameAttribute":"shiftname","Description":{"LocalizedLabels":[{"Label":"Shift entity representing manufacturing domain data"}]},"CreatedOn":"2022-06-07T00:21:34Z","ModifiedOn":"2022-08-28T17:28:27Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"hrrecord","ReferencedEntity":"shift"}],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"shifthrrecord"}]},{"LogicalName":"qualitycheck","SchemaName":"QualityCheck","DisplayName":{"LocalizedLabels":[{"Label":"QualityCheck"}]},"PrimaryIdAttribute":"qualitycheckid","PrimaryNameAttribute":"qualitycheckname","Description":{"LocalizedLabels":[{"Label":"QualityCheck entity representing manufacturing domain data"}]},"CreatedOn":"2023-01-01T10:36:36Z","ModifiedOn":"2024-11-19T22:59:17Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"qualitycheckhrrecord"}]},{"LogicalName":"customer","SchemaName":"Customer","DisplayName":{"LocalizedLabels":[{"Label":"Customer"}]},"PrimaryIdAttribute":"customerid","PrimaryNameAttribute":"customername","Description":{"LocalizedLabels":[{"Label":"Customer entity representing manufacturing domain data"}]},"CreatedOn":"2024-04-09T21:13:31Z","ModifiedOn":"2024-06-30T19:48:13Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"supplierrating","ReferencedEntity":"customer"}],"OneToManyRelationships":[{"ReferencingEntity":"customer","ReferencedEntity":"productionschedule"}],"ManyToManyRelationships":[]},{"LogicalName":"salesorder","SchemaName":"SalesOrder","DisplayName":{"LocalizedLabels":[{"Label":"SalesOrder"}]},"PrimaryIdAttribute":"salesorderid","PrimaryNameAttribute":"salesordername","Description":{"LocalizedLabels":[{"Label":"SalesOrder entity representing manufacturing domain data"}]},"CreatedOn":"2024-10-02T14:34:13Z","ModifiedOn":"2023-01-01T02:01:36Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"maintenance","ReferencedEntity":"salesorder"}],"OneToManyRelationships":[{"ReferencingEntity":"salesorder","ReferencedEntity":"budget"}],"ManyToManyRelationships":[]},{"LogicalName":"purchaseorder","SchemaName":"PurchaseOrder","DisplayName":{"LocalizedLabels":[{"Label":"PurchaseOrder"}]},"PrimaryIdAttribute":"purchaseorderid","PrimaryNameAttribute":"purchaseordername","Description":{"LocalizedLabels":[{"Label":"PurchaseOrder entity representing manufacturing domain data"}]},"CreatedOn":"2023-01-29T01:20:54Z","ModifiedOn":"2023-06-03T03:45:25Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[{"ReferencingEntity":"purchaseorder","ReferencedEntity":"qualitycheck"}],"ManyToManyRelationships":[]},{"LogicalName":"invoice","SchemaName":"Invoice","DisplayName":{"LocalizedLabels":[{"Label":"Invoice"}]},"PrimaryIdAttribute":"invoiceid","PrimaryNameAttribute":"invoicename","Description":{"LocalizedLabels":[{"Label":"Invoice entity representing manufacturing domain data"}]},"CreatedOn":"2025-04-05T10:23:44Z","ModifiedOn":"2022-01-24T03:38:11Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"transport","ReferencedEntity":"invoice"}],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"invoiceshipment"}]},{"LogicalName":"payment","SchemaName":"Payment","DisplayName":{"LocalizedLabels":[{"Label":"Payment"}]},"PrimaryIdAttribute":"paymentid","PrimaryNameAttribute":"paymentname","Description":{"LocalizedLabels":[{"Label":"Payment entity representing manufacturing domain data"}]},"CreatedOn":"2022-04-22T21:12:13Z","ModifiedOn":"2024-03-25T06:31:57Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"productionreport","ReferencedEntity":"payment"}],"OneToManyRelationships":[{"ReferencingEntity":"payment","ReferencedEntity":"machine"}],"ManyToManyRelationships":[]},{"LogicalName":"rawmaterial","SchemaName":"RawMaterial","DisplayName":{"LocalizedLabels":[{"Label":"RawMaterial"}]},"PrimaryIdAttribute":"rawmaterialid","PrimaryNameAttribute":"rawmaterialname","Description":{"LocalizedLabels":[{"Label":"RawMaterial entity representing manufacturing domain data"}]},"CreatedOn":"2022-06-05T16:48:48Z","ModifiedOn":"2024-12-20T10:20:00Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"rawmaterial","ReferencedEntity":"rawmaterial"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"batch","SchemaName":"Batch","DisplayName":{"LocalizedLabels":[{"Label":"Batch"}]},"PrimaryIdAttribute":"batchid","PrimaryNameAttribute":"batchname","Description":{"LocalizedLabels":[{"Label":"Batch entity representing manufacturing domain data"}]},"CreatedOn":"2023-12-31T14:13:50Z","ModifiedOn":"2023-06-09T22:15:35Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"plant","ReferencedEntity":"batch"}],"OneToManyRelationships":[{"ReferencingEntity":"batch","ReferencedEntity":"budget"}],"ManyToManyRelationships":[]},{"LogicalName":"productionline","SchemaName":"ProductionLine","DisplayName":{"LocalizedLabels":[{"Label":"ProductionLine"}]},"PrimaryIdAttribute":"productionlineid","PrimaryNameAttribute":"productionlinename","Description":{"LocalizedLabels":[{"Label":"ProductionLine entity representing manufacturing domain data"}]},"CreatedOn":"2025-01-28T06:51:22Z","ModifiedOn":"2025-06-14T06:50:37Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"waste","ReferencedEntity":"productionline"}],"OneToManyRelationships":[{"ReferencingEntity":"productionline","ReferencedEntity":"salesorder"}],"ManyToManyRelationships":[{"IntersectEntityName":"productionlineinventory"}]},{"LogicalName":"tool","SchemaName":"Tool","DisplayName":{"LocalizedLabels":[{"Label":"Tool"}]},"PrimaryIdAttribute":"toolid","PrimaryNameAttribute":"toolname","Description":{"LocalizedLabels":[{"Label":"Tool entity representing manufacturing domain data"}]},"CreatedOn":"2023-03-20T19:18:09Z","ModifiedOn":"2022-06-30T16:31:36Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"warehouse","ReferencedEntity":"tool"}],"OneToManyRelationships":[{"ReferencingEntity":"tool","ReferencedEntity":"employee"}],"ManyToManyRelationships":[]},{"LogicalName":"safetyinspection","SchemaName":"SafetyInspection","DisplayName":{"LocalizedLabels":[{"Label":"SafetyInspection"}]},"PrimaryIdAttribute":"safetyinspectionid","PrimaryNameAttribute":"safetyinspectionname","Description":{"LocalizedLabels":[{"Label":"SafetyInspection entity representing manufacturing domain data"}]},"CreatedOn":"2023-11-18T13:21:58Z","ModifiedOn":"2025-05-18T08:25:02Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"packaging","SchemaName":"Packaging","DisplayName":{"LocalizedLabels":[{"Label":"Packaging"}]},"PrimaryIdAttribute":"packagingid","PrimaryNameAttribute":"packagingname","Description":{"LocalizedLabels":[{"Label":"Packaging entity representing manufacturing domain data"}]},"CreatedOn":"2022-09-25T11:53:18Z","ModifiedOn":"2025-09-07T17:12:56Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"productionschedule","ReferencedEntity":"packaging"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"shipment","SchemaName":"Shipment","DisplayName":{"LocalizedLabels":[{"Label":"Shipment"}]},"PrimaryIdAttribute":"shipmentid","PrimaryNameAttribute":"shipmentname","Description":{"LocalizedLabels":[{"Label":"Shipment entity representing manufacturing domain data"}]},"CreatedOn":"2023-05-10T14:23:24Z","ModifiedOn":"2024-06-19T00:58:22Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"component","ReferencedEntity":"shipment"}],"OneToManyRelationships":[{"ReferencingEntity":"shipment","ReferencedEntity":"shift"}],"ManyToManyRelationships":[]},{"LogicalName":"transport","SchemaName":"Transport","DisplayName":{"LocalizedLabels":[{"Label":"Transport"}]},"PrimaryIdAttribute":"transportid","PrimaryNameAttribute":"transportname","Description":{"LocalizedLabels":[{"Label":"Transport entity representing manufacturing domain data"}]},"CreatedOn":"2022-11-06T07:57:24Z","ModifiedOn":"2022-07-21T15:36:25Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[{"ReferencingEntity":"transport","ReferencedEntity":"employee"}],"ManyToManyRelationships":[]},{"LogicalName":"vehicle","SchemaName":"Vehicle","DisplayName":{"LocalizedLabels":[{"Label":"Vehicle"}]},"PrimaryIdAttribute":"vehicleid","PrimaryNameAttribute":"vehiclename","Description":{"LocalizedLabels":[{"Label":"Vehicle entity representing manufacturing domain data"}]},"CreatedOn":"2023-12-06T15:18:13Z","ModifiedOn":"2025-01-15T16:07:05Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"vehicle","ReferencedEntity":"vehicle"}],"OneToManyRelationships":[{"ReferencingEntity":"vehicle","ReferencedEntity":"calibration"}],"ManyToManyRelationships":[{"IntersectEntityName":"vehicleproductionschedule"}]},{"LogicalName":"plant","SchemaName":"Plant","DisplayName":{"LocalizedLabels":[{"Label":"Plant"}]},"PrimaryIdAttribute":"plantid","PrimaryNameAttribute":"plantname","Description":{"LocalizedLabels":[{"Label":"Plant entity representing manufacturing domain data"}]},"CreatedOn":"2023-05-21T04:39:40Z","ModifiedOn":"2023-07-13T10:35:32Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"component","ReferencedEntity":"plant"}],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"plantequipment"}]},{"LogicalName":"department","SchemaName":"Department","DisplayName":{"LocalizedLabels":[{"Label":"Department"}]},"PrimaryIdAttribute":"departmentid","PrimaryNameAttribute":"departmentname","Description":{"LocalizedLabels":[{"Label":"Department entity representing manufacturing domain data"}]},"CreatedOn":"2024-12-26T03:40:36Z","ModifiedOn":"2023-03-21T03:53:39Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"equipment","SchemaName":"Equipment","DisplayName":{"LocalizedLabels":[{"Label":"Equipment"}]},"PrimaryIdAttribute":"equipmentid","PrimaryNameAttribute":"equipmentname","Description":{"LocalizedLabels":[{"Label":"Equipment entity representing manufacturing domain data"}]},"CreatedOn":"2023-08-17T08:12:19Z","ModifiedOn":"2023-12-05T06:44:27Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"calibration","SchemaName":"Calibration","DisplayName":{"LocalizedLabels":[{"Label":"Calibration"}]},"PrimaryIdAttribute":"calibrationid","PrimaryNameAttribute":"calibrationname","Description":{"LocalizedLabels":[{"Label":"Calibration entity representing manufacturing domain data"}]},"CreatedOn":"2024-01-02T05:39:47Z","ModifiedOn":"2023-07-15T09:29:59Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"invoice","ReferencedEntity":"calibration"}],"OneToManyRelationships":[{"ReferencingEntity":"calibration","ReferencedEntity":"rework"}],"ManyToManyRelationships":[{"IntersectEntityName":"calibrationdemandforecast"}]},{"LogicalName":"energyusage","SchemaName":"EnergyUsage","DisplayName":{"LocalizedLabels":[{"Label":"EnergyUsage"}]},"PrimaryIdAttribute":"energyusageid","PrimaryNameAttribute":"energyusagename","Description":{"LocalizedLabels":[{"Label":"EnergyUsage entity representing manufacturing domain data"}]},"CreatedOn":"2025-01-01T21:01:26Z","ModifiedOn":"2024-10-31T19:15:17Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"invoice","ReferencedEntity":"energyusage"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"productionschedule","SchemaName":"ProductionSchedule","DisplayName":{"LocalizedLabels":[{"Label":"ProductionSchedule"}]},"PrimaryIdAttribute":"productionscheduleid","PrimaryNameAttribute":"productionschedulename","Description":{"LocalizedLabels":[{"Label":"ProductionSchedule entity representing manufacturing domain data"}]},"CreatedOn":"2024-11-08T05:39:34Z","ModifiedOn":"2024-11-23T00:15:30Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"demandforecast","SchemaName":"DemandForecast","DisplayName":{"LocalizedLabels":[{"Label":"DemandForecast"}]},"PrimaryIdAttribute":"demandforecastid","PrimaryNameAttribute":"demandforecastname","Description":{"LocalizedLabels":[{"Label":"DemandForecast entity representing manufacturing domain data"}]},"CreatedOn":"2024-06-28T08:01:59Z","ModifiedOn":"2023-07-22T06:06:38Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"supplierrating","ReferencedEntity":"demandforecast"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"return","SchemaName":"Return","DisplayName":{"LocalizedLabels":[{"Label":"Return"}]},"PrimaryIdAttribute":"returnid","PrimaryNameAttribute":"returnname","Description":{"LocalizedLabels":[{"Label":"Return entity representing manufacturing domain data"}]},"CreatedOn":"2025-05-13T09:48:32Z","ModifiedOn":"2025-03-24T16:19:39Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"rawmaterial","ReferencedEntity":"return"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"waste","SchemaName":"Waste","DisplayName":{"LocalizedLabels":[{"Label":"Waste"}]},"PrimaryIdAttribute":"wasteid","PrimaryNameAttribute":"wastename","Description":{"LocalizedLabels":[{"Label":"Waste entity representing manufacturing domain data"}]},"CreatedOn":"2025-01-27T11:36:38Z","ModifiedOn":"2024-11-25T17:10:35Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"rework","SchemaName":"Rework","DisplayName":{"LocalizedLabels":[{"Label":"Rework"}]},"PrimaryIdAttribute":"reworkid","PrimaryNameAttribute":"reworkname","Description":{"LocalizedLabels":[{"Label":"Rework entity representing manufacturing domain data"}]},"CreatedOn":"2023-02-23T21:47:25Z","ModifiedOn":"2025-08-05T20:30:41Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"return","ReferencedEntity":"rework"}],"OneToManyRelationships":[{"ReferencingEntity":"rework","ReferencedEntity":"batch"}],"ManyToManyRelationships":[{"IntersectEntityName":"reworkcomponent"}]},{"LogicalName":"assembly","SchemaName":"Assembly","DisplayName":{"LocalizedLabels":[{"Label":"Assembly"}]},"PrimaryIdAttribute":"assemblyid","PrimaryNameAttribute":"assemblyname","Description":{"LocalizedLabels":[{"Label":"Assembly entity representing manufacturing domain data"}]},"CreatedOn":"2025-08-27T12:01:08Z","ModifiedOn":"2023-02-07T05:13:39Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[{"ReferencingEntity":"assembly","ReferencedEntity":"maintenance"}],"ManyToManyRelationships":[{"IntersectEntityName":"assemblyexpense"}]},{"LogicalName":"component","SchemaName":"Component","DisplayName":{"LocalizedLabels":[{"Label":"Component"}]},"PrimaryIdAttribute":"componentid","PrimaryNameAttribute":"componentname","Description":{"LocalizedLabels":[{"Label":"Component entity representing manufacturing domain data"}]},"CreatedOn":"2025-07-07T01:19:06Z","ModifiedOn":"2025-08-09T00:38:14Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"part","SchemaName":"Part","DisplayName":{"LocalizedLabels":[{"Label":"Part"}]},"PrimaryIdAttribute":"partid","PrimaryNameAttribute":"partname","Description":{"LocalizedLabels":[{"Label":"Part entity representing manufacturing domain data"}]},"CreatedOn":"2025-09-14T17:20:02Z","ModifiedOn":"2024-08-12T15:19:05Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"maintenancelog","ReferencedEntity":"part"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"supplierrating","SchemaName":"SupplierRating","DisplayName":{"LocalizedLabels":[{"Label":"SupplierRating"}]},"PrimaryIdAttribute":"supplierratingid","PrimaryNameAttribute":"supplierratingname","Description":{"LocalizedLabels":[{"Label":"SupplierRating entity representing manufacturing domain data"}]},"CreatedOn":"2023-10-20T14:41:32Z","ModifiedOn":"2022-11-28T15:51:56Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"downtimeevent","ReferencedEntity":"supplierrating"}],"OneToManyRelationships":[{"ReferencingEntity":"supplierrating","ReferencedEntity":"invoice"}],"ManyToManyRelationships":[]},{"LogicalName":"contract","SchemaName":"Contract","DisplayName":{"LocalizedLabels":[{"Label":"Contract"}]},"PrimaryIdAttribute":"contractid","PrimaryNameAttribute":"contractname","Description":{"LocalizedLabels":[{"Label":"Contract entity representing manufacturing domain data"}]},"CreatedOn":"2023-06-03T00:27:47Z","ModifiedOn":"2022-08-01T14:32:17Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"contractmaintenance"}]},{"LogicalName":"procurement","SchemaName":"Procurement","DisplayName":{"LocalizedLabels":[{"Label":"Procurement"}]},"PrimaryIdAttribute":"procurementid","PrimaryNameAttribute":"procurementname","Description":{"LocalizedLabels":[{"Label":"Procurement entity representing manufacturing domain data"}]},"CreatedOn":"2023-02-22T03:00:20Z","ModifiedOn":"2024-10-23T09:38:05Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"rework","ReferencedEntity":"procurement"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"productionreport","SchemaName":"ProductionReport","DisplayName":{"LocalizedLabels":[{"Label":"ProductionReport"}]},"PrimaryIdAttribute":"productionreportid","PrimaryNameAttribute":"productionreportname","Description":{"LocalizedLabels":[{"Label":"ProductionReport entity representing manufacturing domain data"}]},"CreatedOn":"2022-06-01T23:59:21Z","ModifiedOn":"2024-09-20T02:30:23Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[{"ReferencingEntity":"productionreport","ReferencedEntity":"energyusage"}],"ManyToManyRelationships":[]},{"LogicalName":"maintenancelog","SchemaName":"MaintenanceLog","DisplayName":{"LocalizedLabels":[{"Label":"MaintenanceLog"}]},"PrimaryIdAttribute":"maintenancelogid","PrimaryNameAttribute":"maintenancelogname","Description":{"LocalizedLabels":[{"Label":"MaintenanceLog entity representing manufacturing domain data"}]},"CreatedOn":"2023-09-23T23:03:15Z","ModifiedOn":"2023-10-14T07:08:44Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"downtimeevent","SchemaName":"DowntimeEvent","DisplayName":{"LocalizedLabels":[{"Label":"DowntimeEvent"}]},"PrimaryIdAttribute":"downtimeeventid","PrimaryNameAttribute":"downtimeeventname","Description":{"LocalizedLabels":[{"Label":"DowntimeEvent entity representing manufacturing domain data"}]},"CreatedOn":"2024-10-17T12:01:39Z","ModifiedOn":"2025-05-05T07:43:23Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"downtimeeventmaintenancelog"}]},{"LogicalName":"productioncost","SchemaName":"ProductionCost","DisplayName":{"LocalizedLabels":[{"Label":"ProductionCost"}]},"PrimaryIdAttribute":"productioncostid","PrimaryNameAttribute":"productioncostname","Description":{"LocalizedLabels":[{"Label":"ProductionCost entity representing manufacturing domain data"}]},"CreatedOn":"2025-02-14T06:48:10Z","ModifiedOn":"2025-05-06T07:05:23Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"customer","ReferencedEntity":"productioncost"}],"OneToManyRelationships":[{"ReferencingEntity":"productioncost","ReferencedEntity":"productioncost"}],"ManyToManyRelationships":[]},{"LogicalName":"budget","SchemaName":"Budget","DisplayName":{"LocalizedLabels":[{"Label":"Budget"}]},"PrimaryIdAttribute":"budgetid","PrimaryNameAttribute":"budgetname","Description":{"LocalizedLabels":[{"Label":"Budget entity representing manufacturing domain data"}]},"CreatedOn":"2022-07-21T10:07:39Z","ModifiedOn":"2023-09-06T21:31:50Z","OwnershipType":"OrganizationOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"payment","ReferencedEntity":"budget"}],"OneToManyRelationships":[{"ReferencingEntity":"budget","ReferencedEntity":"hrrecord"}],"ManyToManyRelationships":[]},{"LogicalName":"expense","SchemaName":"Expense","DisplayName":{"LocalizedLabels":[{"Label":"Expense"}]},"PrimaryIdAttribute":"expenseid","PrimaryNameAttribute":"expensename","Description":{"LocalizedLabels":[{"Label":"Expense entity representing manufacturing domain data"}]},"CreatedOn":"2024-07-19T20:27:35Z","ModifiedOn":"2024-01-11T21:22:23Z","OwnershipType":"UserOwned","IsActivity":false,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"expensetransport"}]},{"LogicalName":"hrrecord","SchemaName":"HRRecord","DisplayName":{"LocalizedLabels":[{"Label":"HRRecord"}]},"PrimaryIdAttribute":"hrrecordid","PrimaryNameAttribute":"hrrecordname","Description":{"LocalizedLabels":[{"Label":"HRRecord entity representing manufacturing domain data"}]},"CreatedOn":"2023-02-10T06:53:13Z","ModifiedOn":"2024-03-29T11:38:22Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"demandforecast","ReferencedEntity":"hrrecord"}],"OneToManyRelationships":[],"ManyToManyRelationships":[]},{"LogicalName":"training","SchemaName":"Training","DisplayName":{"LocalizedLabels":[{"Label":"Training"}]},"PrimaryIdAttribute":"trainingid","PrimaryNameAttribute":"trainingname","Description":{"LocalizedLabels":[{"Label":"Training entity representing manufacturing domain data"}]},"CreatedOn":"2022-09-21T09:02:20Z","ModifiedOn":"2024-12-28T19:58:42Z","OwnershipType":"OrganizationOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[{"ReferencingEntity":"contract","ReferencedEntity":"training"}],"OneToManyRelationships":[],"ManyToManyRelationships":[{"IntersectEntityName":"trainingvehicle"}]},{"LogicalName":"audit","SchemaName":"Audit","DisplayName":{"LocalizedLabels":[{"Label":"Audit"}]},"PrimaryIdAttribute":"auditid","PrimaryNameAttribute":"auditname","Description":{"LocalizedLabels":[{"Label":"Audit entity representing manufacturing domain data"}]},"CreatedOn":"2022-04-17T20:49:40Z","ModifiedOn":"2022-12-09T13:17:42Z","OwnershipType":"UserOwned","IsActivity":true,"IsCustomEntity":true,"ManyToOneRelationships":[],"OneToManyRelationships":[{"ReferencingEntity":"audit","ReferencedEntity":"component"}],"ManyToManyRelationships":[{"IntersectEntityName":"auditemployee"}]}]}
+    };
+
+    // Force-download a sample JSON file from embedded data
+    window.downloadSample = (filename) => {
+      const data = SAMPLE_FILES[filename];
+      if (!data) { alert("Sample not found: " + filename); return; }
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    // Copy JSON / Text
+    window.copyToClipboard = (id, btn) => {
+      const el = document.getElementById(id);
+      const text = el.innerText || el.textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        btn.textContent = "Copied!";
+        setTimeout(() => (btn.textContent = "Copy"), 1500);
+      });
+    };
+
+    // Copy Mermaid (no line numbers)
+    copyMermaidBtn.addEventListener("click", () => {
+      navigator.clipboard.writeText(latestMermaidText).then(() => {
+        copyMermaidBtn.textContent = "Copied!";
+        setTimeout(() => (copyMermaidBtn.textContent = "Copy"), 1500);
+      });
+    });
+
+    // Convert SVG → PNG Blob
+    async function svgToPngBlob(svgEl) {
+      const serializer = new XMLSerializer();
+      const svgText = serializer.serializeToString(svgEl);
+      let width = parseInt(svgEl.getAttribute("width") || 0, 10);
+      let height = parseInt(svgEl.getAttribute("height") || 0, 10);
+      const vb = svgEl.getAttribute("viewBox");
+      if ((!width || !height) && vb) {
+        const [, , w, h] = vb.split(/\s+/).map(Number);
+        width = Math.ceil(w);
+        height = Math.ceil(h);
+      }
+      if (!width || !height) {
+        const rect = svgEl.getBoundingClientRect();
+        width = Math.ceil(rect.width || 1200);
+        height = Math.ceil(rect.height || 800);
+      }
+      const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.src = url;
+      await new Promise((res, rej) => {
+        img.onload = () => res();
+        img.onerror = rej;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      URL.revokeObjectURL(url);
+      return new Promise((res) => canvas.toBlob(res, "image/png", 1));
+    }
+
+    // Copy Diagram as PNG
+    copyDiagramBtn.addEventListener("click", async () => {
+      const svg = diagramContainer.querySelector("svg");
+      if (!svg) return alert("No diagram rendered yet!");
+      try {
+        const pngBlob = await svgToPngBlob(svg);
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+        copyDiagramBtn.textContent = "Copied Image!";
+        setTimeout(() => (copyDiagramBtn.textContent = "Copy Diagram (PNG)"), 1500);
+      } catch (err) {
+        console.error("Clipboard write failed:", err);
+        alert("Clipboard image copy not supported in this browser.");
+      }
+    });
+
+    // Download SVG
+    downloadSvgBtn.addEventListener("click", () => {
+      const svg = diagramContainer.querySelector("svg");
+      if (!svg) return alert("No diagram rendered yet!");
+      const serializer = new XMLSerializer();
+      const svgText = serializer.serializeToString(svg);
+      const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "dataverse-diagram.svg";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
