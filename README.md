@@ -2,6 +2,10 @@
 
 A single-file browser tool that converts a Microsoft Dataverse JSON schema export into a **Mermaid ER diagram** — no server, no build step, no dependencies to install.
 
+## Live Demo
+
+**[Try it now](https://russelsese.github.io/dataverse-mermaid-diagram/)**
+
 ## Features
 
 - Drag-and-drop or click-to-browse JSON file upload
